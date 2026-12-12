@@ -121,9 +121,11 @@ function OpenLayersTiltMarkerCanvas({
         .filter(marker => marker.getAnimation() == null)
         .map(marker => {
           const bitmapIcon = (marker.icon ?? createDefaultIcon()).toBitmapIcon();
+          // Null before OpenLayers' first frame; such a marker waits for the next draw.
           const screen = holder.toScreenOffset(marker.position);
-          return { bitmapIcon, x: screen.x, y: screen.y, zIndex: marker.zIndex ?? 0 };
+          return screen && { bitmapIcon, x: screen.x, y: screen.y, zIndex: marker.zIndex ?? 0 };
         })
+        .filter((item): item is NonNullable<typeof item> => item != null)
         // A larger zIndex paints last (in front), as on the native markers; on a
         // tie, nearer markers (lower on screen) paint last so they overlap those
         // behind them, matching the tilted perspective, and on the same screen
@@ -303,6 +305,9 @@ export function OpenLayersMapView({
         setCameraTick(tick => tick + 1);
       });
       setController(ctrl);
+      // Overlays without a screen position yet (before the first frame) are
+      // drawn on the re-render this triggers.
+      ctrl.holder.map.once('rendercomplete', () => setCameraTick(tick => tick + 1));
 
       ctrl.setCameraMoveStartListener((camera: MapCameraPosition) => {
         setVisualTilt(camera.tilt);
@@ -445,6 +450,9 @@ export function OpenLayersMapView({
           <div style={{ position: 'absolute', inset: 0, zIndex: 750, pointerEvents: 'none', overflow: 'hidden' }}>
             {bubbleEntries.map(entry => {
               const positionOffset = controller.holder.toScreenOffset(entry.positionProvider());
+              // Null before OpenLayers' first frame: the bubble is drawn on the
+              // re-render that the first 'rendercomplete' triggers (see below).
+              if (!positionOffset) return null;
               const icon = entry.icon;
               const iconPixelSize = markerIconExtentPx(icon);
               return (
