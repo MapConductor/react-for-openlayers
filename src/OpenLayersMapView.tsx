@@ -29,9 +29,12 @@ import {
   markerIconExtentPx,
 } from '@mapconductor/js-sdk-core';
 import type { MapOptions } from 'ol/Map';
-import { OpenLayersProvider, type OpenLayersConfig } from './OpenLayersProvider';
+import {
+  OpenLayersProvider,
+  type OpenLayersConfig,
+  type OpenLayersMapViewController,
+} from '@mapconductor/js-for-openlayers';
 import type { OpenLayersMapViewStateInterface } from './OpenLayersMapViewState';
-import type { OpenLayersMapViewController } from './OpenLayersMapViewController';
 
 export interface OpenLayersMapViewProps extends MapViewBaseProps<OpenLayersMapViewStateInterface> {
   maxZoom?: number;
