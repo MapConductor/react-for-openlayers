@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useObservedMapViewState } from '@mapconductor/js-sdk-react/internal';
 import {
   OpenLayersMapViewState,
   type OpenLayersMapViewStateInterface,
@@ -14,5 +15,6 @@ export function useOpenLayersMapViewState(
   params: OpenLayersMapViewStateParams = {},
 ): OpenLayersMapViewStateInterface {
   const [state] = useState(() => new OpenLayersMapViewState(params));
+  useObservedMapViewState(state);
   return state;
 }
