@@ -15,6 +15,7 @@ import {
   useCameraRestriction,
   useMapUISettings, usePolylineTilingOptions, useCircleTilingOptions,
   useMarkerRenderingSupport,
+  stackInfoBubbles,
 } from '@mapconductor/js-sdk-react/internal';
 import {
   MarkerTilingOptions, PolylineTilingOptions, CircleTilingOptions,
@@ -24,14 +25,17 @@ import {
   type MapCameraPosition,
   type MapViewBaseProps,
   type MarkerAnimationOverlayEntry,
-  type OverlayCollector,
   mapViewStateInternal,
   markerIconExtentPx,
+  MapViewBinder,
 } from '@mapconductor/js-sdk-core';
 import type { MapOptions } from 'ol/Map';
-import { OpenLayersProvider, type OpenLayersConfig } from './OpenLayersProvider';
+import {
+  OpenLayersProvider,
+  type OpenLayersConfig,
+  type OpenLayersMapViewController,
+} from '@mapconductor/js-for-openlayers';
 import type { OpenLayersMapViewStateInterface } from './OpenLayersMapViewState';
-import type { OpenLayersMapViewController } from './OpenLayersMapViewController';
 
 export interface OpenLayersMapViewProps extends MapViewBaseProps<OpenLayersMapViewStateInterface> {
   maxZoom?: number;
@@ -118,9 +122,11 @@ function OpenLayersTiltMarkerCanvas({
         .filter(marker => marker.getAnimation() == null)
         .map(marker => {
           const bitmapIcon = (marker.icon ?? createDefaultIcon()).toBitmapIcon();
+          // Null before OpenLayers' first frame; such a marker waits for the next draw.
           const screen = holder.toScreenOffset(marker.position);
-          return { bitmapIcon, x: screen.x, y: screen.y, zIndex: marker.zIndex ?? 0 };
+          return screen && { bitmapIcon, x: screen.x, y: screen.y, zIndex: marker.zIndex ?? 0 };
         })
+        .filter((item): item is NonNullable<typeof item> => item != null)
         // A larger zIndex paints last (in front), as on the native markers; on a
         // tie, nearer markers (lower on screen) paint last so they overlap those
         // behind them, matching the tilted perspective, and on the same screen
@@ -300,6 +306,9 @@ export function OpenLayersMapView({
         setCameraTick(tick => tick + 1);
       });
       setController(ctrl);
+      // Overlays without a screen position yet (before the first frame) are
+      // drawn on the re-render this triggers.
+      ctrl.holder.map.once('rendercomplete', () => setCameraTick(tick => tick + 1));
 
       ctrl.setCameraMoveStartListener((camera: MapCameraPosition) => {
         setVisualTilt(camera.tilt);
@@ -333,45 +342,18 @@ export function OpenLayersMapView({
           onMapLoadedRef.current?.(state);
         });
 
-      const registry = scope.buildRegistry();
-      for (const overlay of registry.getAll()) {
-        bridgeUnsubs.current.push(overlay.subscribe(data => {
-          overlay.render(data, ctrl).catch(console.error);
-        }));
-      }
+      // The wiring every provider view shares (js-sdk-core MapViewBinder,
+      // android-sdk-core's MapViewBinder): overlay rendering, in-place updates, marker animations.
+      const binder = new MapViewBinder(scope);
+      binder.bindOverlays(ctrl, { onMarkerUpdated: () => setCameraTick(tick => tick + 1) });
+      bridgeUnsubs.current.push(() => binder.unbindOverlays());
 
       bridgeUnsubs.current.push(scope.bubbleCollector.subscribe(entries => {
         setBubbleEntries(Array.from(entries.values()));
       }));
 
-      ctrl.setMarkerAnimationOverlayHost(scope.markerAnimationStore.start);
-      bridgeUnsubs.current.push(() => ctrl.setMarkerAnimationOverlayHost(null));
       bridgeUnsubs.current.push(scope.markerAnimationStore.subscribe(setAnimationEntries));
 
-      const capable = ctrl as unknown as Record<string, (state: never) => unknown>;
-      const setupUpdateHandler = <S extends { id: string }>(
-        collector: OverlayCollector<S>,
-        hasMethod: string,
-        updateMethod: string,
-        onUpdated?: () => void,
-      ) => {
-        collector.setUpdateHandler(nextState => {
-          if ((capable[hasMethod] as (value: S) => boolean)?.(nextState)) {
-            void (capable[updateMethod] as (value: S) => Promise<void>)?.(nextState);
-            onUpdated?.();
-          }
-        });
-        bridgeUnsubs.current.push(() => collector.setUpdateHandler(null));
-      };
-
-      setupUpdateHandler(scope.markerCollector, 'hasMarker', 'updateMarker', () => {
-        setCameraTick(tick => tick + 1);
-      });
-      setupUpdateHandler(scope.circleCollector, 'hasCircle', 'updateCircle');
-      setupUpdateHandler(scope.polylineCollector, 'hasPolyline', 'updatePolyline');
-      setupUpdateHandler(scope.polygonCollector, 'hasPolygon', 'updatePolygon');
-      setupUpdateHandler(scope.groundImageCollector, 'hasGroundImage', 'updateGroundImage');
-      setupUpdateHandler(scope.rasterLayerCollector, 'hasRasterLayer', 'updateRasterLayer');
       setIsReady(true);
     }).catch((reason: unknown) => {
       if (cancelled) return;
@@ -409,7 +391,6 @@ export function OpenLayersMapView({
   // マップ生成時 config だけでなく、prop の変化にも追随させる（android-sdk 相当）。
   useCameraRestriction(controller, { cameraRestriction, restrictBounds, minZoom, maxZoom });
 
-
   // マーカー描画 capability をこのマップのサービスレジストリへ登録する。
   // marker-clustering などの拡張がここから解決する
   // （android-sdk の *MapView.kt / ios-sdk の *MapView.swift が
@@ -440,8 +421,11 @@ export function OpenLayersMapView({
         )}
         {bubbleEntries.length > 0 && controller && (
           <div style={{ position: 'absolute', inset: 0, zIndex: 750, pointerEvents: 'none', overflow: 'hidden' }}>
-            {bubbleEntries.map(entry => {
+            {stackInfoBubbles(bubbleEntries, state.cameraPosition).map(entry => {
               const positionOffset = controller.holder.toScreenOffset(entry.positionProvider());
+              // Null before OpenLayers' first frame: the bubble is drawn on the
+              // re-render that the first 'rendercomplete' triggers (see below).
+              if (!positionOffset) return null;
               const icon = entry.icon;
               const iconPixelSize = markerIconExtentPx(icon);
               return (

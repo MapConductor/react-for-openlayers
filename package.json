@@ -1,6 +1,6 @@
 {
   "name": "@mapconductor/react-for-openlayers",
-  "version": "0.4.1",
+  "version": "0.6.1",
   "description": "OpenLayers provider for MapConductor React SDK",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
@@ -22,8 +22,7 @@
     "build": "tsup src/index.ts --format cjs,esm --dts",
     "postbuild": "node -e \"const fs=require('fs');const olCss=fs.readFileSync(require.resolve('ol/ol.css'),'utf8');const css=olCss+'\\n.ol-map{position:relative;width:100%;height:100%}\\n';fs.writeFileSync('./dist/style.css',css);\"",
     "dev": "tsup src/index.ts --format cjs,esm --watch",
-    "clean": "rm -rf dist",
-    "test": "node --test \"test/**/*.test.mjs\""
+    "clean": "rm -rf dist"
   },
   "keywords": [
     "maps",
@@ -34,12 +33,13 @@
   "author": "MapConductor",
   "license": "Apache-2.0",
   "peerDependencies": {
-    "@mapconductor/js-sdk-core": "^0.4.1",
+    "@mapconductor/js-sdk-core": "^0.5.0",
     "react": "^18.0.0 || ^19.0.0"
   },
   "dependencies": {
-    "@mapconductor/js-sdk-core": "^0.4.1",
-    "@mapconductor/js-sdk-react": "^0.4.1",
+    "@mapconductor/js-for-openlayers": "^0.6.0",
+    "@mapconductor/js-sdk-core": "^0.5.0",
+    "@mapconductor/js-sdk-react": "^0.6.1",
     "ol": "^10.11.0"
   },
   "devDependencies": {
