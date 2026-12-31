@@ -15,6 +15,7 @@ import {
   useCameraRestriction,
   useMapUISettings, usePolylineTilingOptions, useCircleTilingOptions,
   useMarkerRenderingSupport,
+  stackInfoBubbles,
 } from '@mapconductor/js-sdk-react/internal';
 import {
   MarkerTilingOptions, PolylineTilingOptions, CircleTilingOptions,
@@ -420,7 +421,7 @@ export function OpenLayersMapView({
         )}
         {bubbleEntries.length > 0 && controller && (
           <div style={{ position: 'absolute', inset: 0, zIndex: 750, pointerEvents: 'none', overflow: 'hidden' }}>
-            {bubbleEntries.map(entry => {
+            {stackInfoBubbles(bubbleEntries, state.cameraPosition).map(entry => {
               const positionOffset = controller.holder.toScreenOffset(entry.positionProvider());
               // Null before OpenLayers' first frame: the bubble is drawn on the
               // re-render that the first 'rendercomplete' triggers (see below).
